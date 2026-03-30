@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Management Portal</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f4f6f9; }
+        .navbar-brand { font-weight: 600; letter-spacing: 1px; }
+        .card { border: none; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-radius: 10px; }
+        .table-hover tbody tr:hover { background-color: #f8f9fa; }
+        .btn-action { padding: 0.2rem 0.5rem; font-size: 0.8rem; border-radius: 4px; }
+        .nav-tabs .nav-link { color: #555; font-weight: 500; }
+        .nav-tabs .nav-link.active { color: #0d6efd; font-weight: 600; }
+        .empty-state { text-align: center; padding: 40px; color: #888; }
+        /* Smooth animation when fields auto-fill */
+        .auto-filled { transition: background-color 0.3s ease; background-color: #e8f5e9 !important; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark bg-primary shadow-sm">
+    <div class="container-fluid">
+        <span class="navbar-brand mb-0 h1"><i class="bi bi-mortarboard-fill me-2"></i>Student Portal</span>
+        <span class="text-white-50 small">College Management System</span>
+    </div>
+</nav>
+
+<div class="container mt-4 mb-5">
+
+    {% if message %}
+        <div class="alert alert-{{ message_type }} alert-dismissible fade show d-flex align-items-center" role="alert">
+            <i class="bi bi-{% if message_type == 'success' %}check-circle-fill{% elif message_type == 'danger' %}exclamation-triangle-fill{% else %}info-circle-fill{% endif %} me-2"></i>
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endif %}
+
+    <div class="row">
+        
+        <!-- LEFT COLUMN: Forms -->
+        <div class="col-lg-4 mb-4">
+            
+            <!-- Add Student Card -->
+            <div class="card mb-4">
+                <div class="card-header bg-white border-bottom-0 pt-3 pb-0">
+                    <h6 class="mb-0 text-primary"><i class="bi bi-person-plus-fill me-2"></i>Add New Student</h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="Add Student">
+                        <div class="mb-2"><input type="text" name="student_id" class="form-control form-control-sm" placeholder="Student ID" required></div>
+                        <div class="mb-2"><input type="text" name="student_name" class="form-control form-control-sm" placeholder="Full Name" required></div>
+                        <div class="mb-2"><input type="text" name="program" class="form-control form-control-sm" placeholder="Program (e.g. BS CS)" required></div>
+                        <div class="mb-3"><input type="number" name="year" class="form-control form-control-sm" placeholder="Year (e.g. 2)" required></div>
+                        <button class="btn btn-primary btn-sm w-100"><i class="bi bi-plus-circle me-1"></i>Add to System</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Update Student Card -->
+            <div class="card">
+                <div class="card-header bg-white border-bottom-0 pt-3 pb-0">
+                    <h6 class="mb-0 text-warning"><i class="bi bi-pencil-square me-2"></i>Update Student Info</h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="updateForm">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="Update Student">
+                        
+                        <!-- ID Input with Lookup Button -->
+                        <div class="mb-2 input-group input-group-sm">
+                            <input type="text" name="student_id" id="update_id" class="form-control" placeholder="Enter ID to Lookup" required>
+                            <button class="btn btn-outline-info" type="button" onclick="lookupStudent()"><i class="bi bi-search"></i></button>
+                        </div>
+                        
+                        <!-- Auto-fillable Fields -->
+                        <div class="mb-2"><input type="text" name="student_name" id="update_name" class="form-control form-control-sm" placeholder="Full Name" required></div>
+                        <div class="mb-2"><input type="text" name="program" id="update_program" class="form-control form-control-sm" placeholder="Program" required></div>
+                        <div class="mb-3"><input type="number" name="year" id="update_year" class="form-control form-control-sm" placeholder="Year" required></div>
+                        <button class="btn btn-warning btn-sm w-100"><i class="bi bi-save me-1"></i>Save Changes</button>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN: Data Tables -->
+        <div class="col-lg-8">
+            
+            <div class="d-flex justify-content-end mb-3 gap-2">
+                <form method="POST" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="Approve Pending">
+                    <button class="btn btn-success btn-sm" title="Approves the first person in line (FIFO)">
+                        <i class="bi bi-check2-circle me-1"></i> Approve Next Pending
+                    </button>
+                </form>
+                <form method="POST" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="Restore Student">
+                    <button class="btn btn-dark btn-sm" title="Restores the last deleted student (LIFO)">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Undo Last Delete
+                    </button>
+                </form>
+            </div>
+
+            <div class="card">
+                <div class="card-body p-0">
+                    <ul class="nav nav-tabs border-bottom px-3 pt-2" id="myTab" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link {% if active_tab == 'active' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#active-tab-pane" type="button" role="tab">
+                                <i class="bi bi-people-fill me-1"></i> Active Students
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link {% if active_tab == 'pending' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#pending-tab-pane" type="button" role="tab">
+                                <i class="bi bi-hourglass-split me-1"></i> Pending Approval
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link {% if active_tab == 'trash' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#trash-tab-pane" type="button" role="tab">
+                                <i class="bi bi-trash3 me-1"></i> Trash Bin
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content p-3">
+
+                        <!-- ACTIVE STUDENTS TAB -->
+                        <div class="tab-pane fade {% if active_tab == 'active' %}show active{% endif %}" id="active-tab-pane" role="tabpanel">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="text-muted small">
+                                    {% if search_query %}Showing results for "<strong>{{ search_query }}</strong>"{% else %}Showing all active students{% endif %}
+                                </span>
+                                <form method="POST" class="d-flex gap-2">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="Search">
+                                    <input type="text" name="search_query" class="form-control form-control-sm" placeholder="Search by ID or Name..." value="{{ search_query }}" style="width: 220px;" required>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i> Search</button>
+                                    {% if search_query %}
+                                        <a href="{% url 'index' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg"></i> Clear</a>
+                                    {% endif %}
+                                </form>
+                            </div>
+
+                            {% if displayed_students %}
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Name</th>
+                                            <th>Program</th>
+                                            <th>Year</th>
+                                            <th class="text-end">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for s in displayed_students %}
+                                        <tr>
+                                            <td><strong>{{ s.student_id }}</strong></td>
+                                            <td>{{ s.student_name }}</td>
+                                            <td><span class="badge bg-primary bg-opacity-10 text-primary">{{ s.program }}</span></td>
+                                            <td>{{ s.year }}</td>
+                                            <td class="text-end">
+                                                <form method="POST" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="Move to Pending">
+                                                    <input type="hidden" name="student_id" value="{{ s.student_id }}">
+                                                    <button type="submit" class="btn btn-outline-secondary btn-action" title="Move to Pending Line"><i class="bi bi-pause-circle"></i> Archive</button>
+                                                </form>
+                                                <form method="POST" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="Delete Student">
+                                                    <input type="hidden" name="student_id" value="{{ s.student_id }}">
+                                                    <button type="submit" class="btn btn-outline-danger btn-action" title="Move to Trash"><i class="bi bi-trash"></i></button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="empty-state">
+                                <i class="bi bi-search fs-1"></i>
+                                <p>{% if search_query %}No students found matching your search.{% else %}No active students found.{% endif %}</p>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- PENDING APPROVAL TAB -->
+                        <div class="tab-pane fade {% if active_tab == 'pending' %}show active{% endif %}" id="pending-tab-pane" role="tabpanel">
+                            <div class="alert alert-light border d-flex align-items-center mb-3" role="alert">
+                                <i class="bi bi-info-circle me-2 text-info"></i>
+                                <div>Students here are waiting for approval. Click <strong>"Approve Next Pending"</strong> above to process them in order.</div>
+                            </div>
+                            {% if pending_students %}
+                            <ul class="list-group">
+                                {% for s in pending_students %}
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div><strong>{{ s.student_id }}</strong> - {{ s.student_name }} <span class="text-muted small ms-2">({{ s.program }})</span></div>
+                                    <span class="badge bg-warning text-dark">Waiting...</span>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <div class="empty-state"><i class="bi bi-check-circle fs-1 text-success"></i><p>All clear! No pending students.</p></div>
+                            {% endif %}
+                        </div>
+
+                        <!-- TRASH BIN TAB -->
+                        <div class="tab-pane fade {% if active_tab == 'trash' %}show active{% endif %}" id="trash-tab-pane" role="tabpanel">
+                            <div class="alert alert-light border d-flex align-items-center mb-3" role="alert">
+                                <i class="bi bi-info-circle me-2 text-info"></i>
+                                <div>Recently deleted students. Click <strong>"Undo Last Delete"</strong> above to restore the most recently deleted student.</div>
+                            </div>
+                            {% if deleted_students %}
+                            <ul class="list-group">
+                                {% for s in deleted_students %}
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div><strong>{{ s.student_id }}</strong> - {{ s.student_name }} <span class="text-muted small ms-2">({{ s.program }})</span></div>
+                                    <span class="badge bg-danger">Deleted</span>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <div class="empty-state"><i class="bi bi-trash3 fs-1 text-muted"></i><p>Trash bin is empty.</p></div>
+                            {% endif %}
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Auto-fill Logic -->
+<script>
+    // Load the student data passed from Django
+    const studentsData = JSON.parse('{{ students_json|escapejs }}');
+
+    function lookupStudent() {
+        const idInput = document.getElementById('update_id').value.trim();
+        const nameField = document.getElementById('update_name');
+        const programField = document.getElementById('update_program');
+        const yearField = document.getElementById('update_year');
+
+        // Find the student in the array
+        const student = studentsData.find(s => s.id === idInput);
+
+        if (student) {
+            // Fill the fields
+            nameField.value = student.name;
+            programField.value = student.program;
+            yearField.value = student.year;
+
+            // Visual feedback (turns green briefly)
+            [nameField, programField, yearField].forEach(field => {
+                field.classList.add('auto-filled');
+                setTimeout(() => field.classList.remove('auto-filled'), 1500);
+            });
+        } else {
+            // If ID not found, clear fields and alert user
+            if(idInput !== "") {
+                nameField.value = '';
+                programField.value = '';
+                yearField.value = '';
+                nameField.placeholder = 'Student not found';
+                setTimeout(() => nameField.placeholder = 'Full Name', 2000);
+            }
+        }
+    }
+
+    // Optional: Also trigger lookup if the user presses 'Enter' inside the ID box
+    document.getElementById('update_id').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault(); // Prevent form submission
+            lookupStudent();
+        }
+    });
+</script>
+
+</body>
+</html>
